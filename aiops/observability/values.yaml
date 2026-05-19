@@ -1,0 +1,38 @@
+loki:
+  enabled: true
+  isDefault: true
+  datasource:
+    uid: loki
+  persistence:
+    enabled: true
+    size: 5Gi
+
+promtail:
+  enabled: true
+
+prometheus:
+  enabled: false
+
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: admin
+  service:
+    type: ClusterIP
+  grafana.ini:
+    auth:
+      disable_login_form: false
+    auth.anonymous:
+      enabled: false
+    users:
+      allow_sign_up: false
+  sidecar:
+    datasources:
+      enabled: true
+      label: ""
+      labelValue: ""
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: observability
