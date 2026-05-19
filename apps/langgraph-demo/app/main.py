@@ -1,14 +1,15 @@
 import os
-from typing import TypedDict
+from typing import Any, TypedDict
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
-from langfuse import Langfuse
-from langfuse.callback import CallbackHandler
+from langfuse import Langfuse, get_client
+from langfuse.langchain import CallbackHandler
+from langfuse._client.client import LangfuseResourceManager
 
 
 LANGFUSE_HOST = os.getenv("LANGFUSE_HOST", "http://langfuse-web.langfuse.svc.cluster.local:3000")
@@ -16,6 +17,7 @@ LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
 LANGFUSE_PROMPT_NAME = os.getenv("LANGFUSE_PROMPT_NAME", "langgraph-demo-system")
 LANGFUSE_PROMPT_LABEL = os.getenv("LANGFUSE_PROMPT_LABEL", "production")
+LANGFUSE_RELEASE = os.getenv("LANGFUSE_RELEASE", "")
 
 DEFAULT_SYSTEM_PROMPT = os.getenv(
     "DEFAULT_SYSTEM_PROMPT",
@@ -44,6 +46,11 @@ class ChatRequest(BaseModel):
     api_key: str | None = None
     prompt_name: str | None = None
     prompt_label: str | None = None
+    environment: str = "default"
+    trace_name: str = "langgraph-demo-chat"
+    tags: str = "langgraph-demo"
+    release: str | None = None
+    version: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -51,6 +58,10 @@ class ChatResponse(BaseModel):
     model: str
     base_url: str
     prompt_name: str
+    prompt_label: str
+    environment: str
+    trace_name: str
+    tags: list[str]
 
 
 class GraphState(TypedDict):
@@ -60,15 +71,29 @@ class GraphState(TypedDict):
     model: str
     base_url: str
     api_key: str
+    langfuse_prompt: Any | None
 
 
-def load_system_prompt(prompt_name: str, prompt_label: str) -> str:
+def normalize_environment(environment: str) -> str:
+    normalized = environment.strip().lower() or "default"
+    allowed = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
+    if normalized.startswith("langfuse") or any(char not in allowed for char in normalized):
+        raise ValueError("Langfuse environment must be lowercase alphanumeric with hyphens/underscores and not start with 'langfuse'")
+    return normalized
+
+
+def parse_tags(tags: str) -> list[str]:
+    parsed = [tag.strip() for tag in tags.split(",") if tag.strip()]
+    return parsed or ["langgraph-demo"]
+
+
+def load_system_prompt(prompt_name: str, prompt_label: str) -> tuple[str, Any | None]:
     try:
-        prompt = langfuse.get_prompt(prompt_name, label=prompt_label)
-        return prompt.compile()
+        prompt = get_client().get_prompt(prompt_name, label=prompt_label)
+        return prompt.compile(), prompt
     except Exception as exc:
         print(f"[langgraph-demo] prompt fallback name={prompt_name} label={prompt_label} error={exc}")
-        return DEFAULT_SYSTEM_PROMPT
+        return DEFAULT_SYSTEM_PROMPT, None
 
 
 def call_model(state: GraphState) -> GraphState:
@@ -78,12 +103,16 @@ def call_model(state: GraphState) -> GraphState:
         base_url=state["base_url"],
         temperature=0.2,
     )
-    result = llm.invoke(
+    prompt = ChatPromptTemplate.from_messages(
         [
-            SystemMessage(content=state["system_prompt"]),
-            HumanMessage(content=state["message"]),
+            ("system", state["system_prompt"]),
+            ("human", "{message}"),
         ]
     )
+    if state["langfuse_prompt"] is not None:
+        prompt.metadata = {"langfuse_prompt": state["langfuse_prompt"]}
+
+    result = (prompt | llm).invoke({"message": state["message"]})
     return {**state, "answer": result.content}
 
 
@@ -118,6 +147,53 @@ def index():
   <h1>LangGraph Demo</h1>
   <p>Send message through LangGraph. Prompt sourced from Langfuse. Trace sent to Langfuse.</p>
 
+  <label>Langfuse Environment</label>
+  <input id="environment" value="default" placeholder="default, dev, staging" />
+
+  <div class="row">
+    <div>
+      <label>User ID</label>
+      <input id="user_id" value="local-user" />
+    </div>
+    <div>
+      <label>Session ID</label>
+      <input id="session_id" value="local-session" />
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Trace Name</label>
+      <input id="trace_name" value="langgraph-demo-chat" />
+    </div>
+    <div>
+      <label>Tags (comma-separated)</label>
+      <input id="tags" value="langgraph-demo" />
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Prompt Name</label>
+      <input id="prompt_name" placeholder="default from env" />
+    </div>
+    <div>
+      <label>Prompt Label</label>
+      <input id="prompt_label" placeholder="default from env, e.g. production/dev/latest" />
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Release</label>
+      <input id="release" placeholder="optional, e.g. git sha or deploy id" />
+    </div>
+    <div>
+      <label>Version</label>
+      <input id="version" placeholder="optional app version metadata" />
+    </div>
+  </div>
+
   <label>Message</label>
   <textarea id="message">Say hello in one sentence.</textarea>
 
@@ -143,11 +219,26 @@ const output = document.getElementById('output');
 button.onclick = async () => {
   button.disabled = true;
   output.textContent = 'Thinking...';
-  const body = { message: document.getElementById('message').value };
+  const body = {
+    message: document.getElementById('message').value,
+    environment: document.getElementById('environment').value.trim().toLowerCase() || 'default',
+    user_id: document.getElementById('user_id').value.trim() || 'local-user',
+    session_id: document.getElementById('session_id').value.trim() || 'local-session',
+    trace_name: document.getElementById('trace_name').value.trim() || 'langgraph-demo-chat',
+    tags: document.getElementById('tags').value.trim() || 'langgraph-demo'
+  };
   const baseUrl = document.getElementById('base_url').value.trim();
   const model = document.getElementById('model').value.trim();
+  const promptName = document.getElementById('prompt_name').value.trim();
+  const promptLabel = document.getElementById('prompt_label').value.trim();
+  const release = document.getElementById('release').value.trim();
+  const version = document.getElementById('version').value.trim();
   if (baseUrl) body.base_url = baseUrl;
   if (model) body.model = model;
+  if (promptName) body.prompt_name = promptName;
+  if (promptLabel) body.prompt_label = promptLabel;
+  if (release) body.release = release;
+  if (version) body.version = version;
   try {
     const res = await fetch('/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const text = await res.text();
@@ -177,6 +268,7 @@ def config():
         "prompt_label": LANGFUSE_PROMPT_LABEL,
         "default_model": OPENAI_MODEL,
         "default_base_url": OPENAI_BASE_URL,
+        "default_release": LANGFUSE_RELEASE,
     }
 
 
@@ -187,17 +279,25 @@ def chat(request: ChatRequest):
     model = request.model or OPENAI_MODEL
     base_url = request.base_url or OPENAI_BASE_URL
     api_key = request.api_key or OPENAI_API_KEY
-    system_prompt = load_system_prompt(prompt_name, prompt_label)
-
-    handler = CallbackHandler(
+    try:
+        environment = normalize_environment(request.environment)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    tags = parse_tags(request.tags)
+    release = request.release or LANGFUSE_RELEASE or None
+    # Langfuse Python SDK keys clients by public key, not environment. Reset before each demo request
+    # so requested environment takes effect. Fine for this demo; avoid in concurrent production apps.
+    LangfuseResourceManager.reset()
+    Langfuse(
         public_key=LANGFUSE_PUBLIC_KEY or None,
         secret_key=LANGFUSE_SECRET_KEY or None,
         host=LANGFUSE_HOST,
-        user_id=request.user_id,
-        session_id=request.session_id,
-        tags=["langgraph-demo"],
-        metadata={"prompt_name": prompt_name, "prompt_label": prompt_label, "base_url": base_url},
+        environment=environment,
+        release=release,
     )
+    system_prompt, langfuse_prompt = load_system_prompt(prompt_name, prompt_label)
+
+    handler = CallbackHandler(public_key=LANGFUSE_PUBLIC_KEY or None)
 
     result = graph.invoke(
         {
@@ -207,14 +307,33 @@ def chat(request: ChatRequest):
             "model": model,
             "base_url": base_url,
             "api_key": api_key,
+            "langfuse_prompt": langfuse_prompt,
         },
-        config={"callbacks": [handler]},
+        config={
+            "callbacks": [handler],
+            "metadata": {
+                "langfuse_user_id": request.user_id,
+                "langfuse_session_id": request.session_id,
+                "langfuse_trace_name": request.trace_name,
+                "langfuse_tags": tags,
+                "prompt_name": prompt_name,
+                "prompt_label": prompt_label,
+                "base_url": base_url,
+                "release": release,
+                "version": request.version,
+                "environment": environment,
+            },
+        },
     )
-    langfuse.flush()
+    get_client().flush()
 
     return ChatResponse(
         answer=result["answer"],
         model=model,
         base_url=base_url,
         prompt_name=prompt_name,
+        prompt_label=prompt_label,
+        environment=environment,
+        trace_name=request.trace_name,
+        tags=tags,
     )
