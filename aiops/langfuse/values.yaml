@@ -1,0 +1,83 @@
+langfuse:
+  salt:
+    value: local-langfuse-salt
+  encryptionKey:
+    value: 5ccd14c4939cde8caaf7b927f02341a46f106358c935abc9cce7cabdbb2cdcc4
+  nextauth:
+    url: http://langfuse.local
+    secret:
+      value: local-langfuse-nextauth-secret
+  features:
+    telemetryEnabled: false
+  web:
+    service:
+      type: ClusterIP
+      port: 3000
+  worker:
+    service:
+      type: ClusterIP
+      port: 3030
+
+postgresql:
+  deploy: false
+  host: postgres.postgres.svc.cluster.local
+  port: 5432
+  directUrl: postgresql://postgres:postgres@postgres.postgres.svc.cluster.local:5432/langfuse
+  shadowDatabaseUrl: postgresql://postgres:postgres@postgres.postgres.svc.cluster.local:5432/langfuse_shadow
+  auth:
+    username: postgres
+    password: postgres
+    database: langfuse
+
+redis:
+  deploy: false
+  host: redis.redis.svc.cluster.local
+  port: 6379
+  auth:
+    username: default
+    password: redis
+    database: 0
+
+clickhouse:
+  deploy: false
+  host: clickhouse.clickhouse.svc.cluster.local
+  httpPort: 8123
+  nativePort: 9000
+  database: default
+  clusterEnabled: false
+  auth:
+    username: default
+    password: clickhouse
+  migration:
+    url: clickhouse://default:clickhouse@clickhouse.clickhouse.svc.cluster.local:9000/default
+    ssl: false
+    autoMigrate: true
+
+s3:
+  deploy: false
+  storageProvider: s3
+  bucket: langfuse
+  region: auto
+  endpoint: http://minio.minio.svc.cluster.local:9000
+  forcePathStyle: true
+  accessKeyId:
+    value: minioadmin
+  secretAccessKey:
+    value: minioadmin
+  eventUpload:
+    bucket: langfuse
+    prefix: events/
+    endpoint: http://minio.minio.svc.cluster.local:9000
+    forcePathStyle: true
+  batchExport:
+    enabled: true
+    bucket: langfuse
+    prefix: exports/
+    endpoint: http://minio.minio.svc.cluster.local:9000
+    forcePathStyle: true
+  mediaUpload:
+    enabled: true
+    bucket: langfuse
+    prefix: media/
+    endpoint: http://minio.minio.svc.cluster.local:9000
+    forcePathStyle: true
