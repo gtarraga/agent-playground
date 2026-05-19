@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-ui-config
+  namespace: clickhouse-ui
+data:
+  VITE_CLICKHOUSE_URL: http://clickhouse.clickhouse.svc.cluster.local:8123
+  VITE_CLICKHOUSE_USER: default
