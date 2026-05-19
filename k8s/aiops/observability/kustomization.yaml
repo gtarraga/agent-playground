@@ -1,0 +1,5 @@
+resources:
+  - namespace.yaml
+  - ingress.yaml
+  - dashboards.yaml
+  - langgraph-dashboard.yaml

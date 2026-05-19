@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-langgraph-demo
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+data:
+  langgraph-demo.json: |
+    {
+      "uid": "langgraph-demo-logs",
+      "title": "LangGraph Demo Logs",
+      "tags": ["langgraph-demo", "logs", "local"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "logs",
+          "title": "LangGraph Demo errors",
+          "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "{namespace=\"langgraph-demo\"} |~ \"(?i)(error|exception|fatal|failed|panic|traceback|langfuse)\""
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "showLabels": true,
+            "wrapLogMessage": true,
+            "dedupStrategy": "none",
+            "enableLogDetails": true
+          }
+        },
+        {
+          "id": 2,
+          "type": "logs",
+          "title": "All LangGraph Demo logs",
+          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 10 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "{namespace=\"langgraph-demo\"}"
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "showLabels": true,
+            "wrapLogMessage": true,
+            "dedupStrategy": "none",
+            "enableLogDetails": true
+          }
+        }
+      ]
+    }
