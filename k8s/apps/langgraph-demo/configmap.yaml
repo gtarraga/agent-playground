@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: langgraph-demo-config
+  namespace: langgraph-demo
+data:
+  LANGFUSE_HOST: http://langfuse-web.langfuse.svc.cluster.local:3000
+  LANGFUSE_PROMPT_NAME: langgraph-demo-system
+  LANGFUSE_PROMPT_LABEL: production
+  DEFAULT_SYSTEM_PROMPT: You are a terse assistant for testing LangGraph and Langfuse tracing. Answer clearly.
+  OPENAI_BASE_URL: https://opencode.ai/zen/v1
+  OPENAI_MODEL: minimax-m2.5-free

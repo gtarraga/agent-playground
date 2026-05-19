@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-demo
+  namespace: langgraph-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: langgraph-demo
+  template:
+    metadata:
+      labels:
+        app: langgraph-demo
+    spec:
+      containers:
+        - name: langgraph-demo
+          image: aiops/langgraph-demo:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: langgraph-demo-config
+            - secretRef:
+                name: langgraph-demo-secret
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10

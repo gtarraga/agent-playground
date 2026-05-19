@@ -1,0 +1,18 @@
+[project]
+name = "langgraph-demo"
+version = "0.1.0"
+description = "Dead-simple LangGraph app for Langfuse testing"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn[standard]==0.34.0",
+  "pydantic==2.10.4",
+  "langgraph==0.2.60",
+  "langchain==0.3.13",
+  "langchain-core==0.3.28",
+  "langchain-openai==0.2.14",
+  "langfuse==2.57.12",
+]
+
+[tool.uv]
+package = false
