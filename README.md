@@ -13,16 +13,17 @@ Do not reuse these credentials in shared, cloud, staging, or production clusters
 ## Layers
 
 ```text
-infra/   # base dependencies used by tools and apps
-aiops/   # platform / AIOps tools that depend on infra
-apps/    # sample or real apps that depend on aiops tools and infra
+k8s/infra/   # base Kubernetes dependencies used by tools and apps
+k8s/aiops/   # platform / AIOps Kubernetes tools that depend on infra
+k8s/apps/    # Kubernetes manifests for apps
+apps/        # app source code
 ```
 
 Dependency direction:
 
 ```text
-apps -> aiops -> infra
-apps ---------> infra  # allowed when app directly needs postgres/redis/s3/etc.
+k8s/apps -> k8s/aiops -> k8s/infra
+k8s/apps --------------> k8s/infra  # allowed when app directly needs postgres/redis/s3/etc.
 ```
 
 ## Base infra dependencies
@@ -44,27 +45,32 @@ Each deployment should split Kubernetes manifests across multiple focused files 
 ```text
 .
 ├── README.md
-├── infra/
-│   ├── README.md
-│   ├── kustomization.yaml           # apply all infra deps
-│   ├── postgres/
-│   │   ├── kustomization.yaml       # apply postgres only
-│   │   ├── namespace.yaml
-│   │   ├── secret.yaml              # local-only credentials
-│   │   ├── configmap.yaml           # non-secret config
-│   │   ├── pvc.yaml                 # storage, when needed
-│   │   ├── service.yaml             # cluster service
-│   │   ├── statefulset.yaml         # or deployment.yaml
-│   │   ├── values.yaml              # optional, if Helm is used
+├── k8s/
+│   ├── infra/
+│   │   ├── README.md
+│   │   ├── kustomization.yaml       # apply all infra deps
+│   │   ├── postgres/
+│   │   │   ├── kustomization.yaml   # apply postgres only
+│   │   │   ├── namespace.yaml
+│   │   │   ├── secret.yaml          # local-only credentials
+│   │   │   ├── configmap.yaml       # non-secret config
+│   │   │   ├── pvc.yaml             # storage, when needed
+│   │   │   ├── service.yaml         # cluster service
+│   │   │   ├── statefulset.yaml     # or deployment.yaml
+│   │   │   ├── values.yaml          # optional, if Helm is used
+│   │   │   └── README.md
+│   │   ├── minio/
+│   │   ├── clickhouse/
+│   │   ├── clickhouse-ui/
+│   │   └── redis/
+│   ├── aiops/
 │   │   └── README.md
-│   ├── minio/
-│   ├── clickhouse/
-│   ├── clickhouse-ui/
-│   └── redis/
-├── aiops/
-│   └── README.md
+│   ├── apps/
+│   │   └── README.md
+│   └── docs/
+│       └── local-access.md
 └── apps/
-    └── README.md
+    └── langgraph-demo/
 ```
 
 Every deployment folder should follow same split-manifest pattern.
@@ -73,7 +79,7 @@ Every deployment folder should follow same split-manifest pattern.
 
 Recommended starting point: explicit Kubernetes manifests split into multiple files per deployment, grouped with Kustomize.
 
-Use `kustomization.yaml` in each deployment folder so one command applies that deployment. Use parent `kustomization.yaml` files to apply whole layers like `infra/`.
+Use `kustomization.yaml` in each deployment folder so one command applies that deployment. Use parent `kustomization.yaml` files to apply whole layers like `k8s/infra/`.
 
 Add Helm `values.yaml` only when a chart is useful and still commit local override values.
 
@@ -118,7 +124,7 @@ Current repo should stay cluster-runtime neutral where possible.
 
 ## Expected local access pattern
 
-HTTP services are exposed through local ingress so they can be opened with stable local hostnames. See `docs/local-access.md`.
+HTTP services are exposed through local ingress so they can be opened with stable local hostnames. See `k8s/docs/local-access.md`.
 
 Non-HTTP services should stay internal to cluster by default. Use `kubectl port-forward` or explicit TCP exposure only when needed.
 
@@ -127,14 +133,14 @@ Use `kubectl apply -k` for deployment.
 Apply examples:
 
 ```bash
-kubectl apply -k infra/postgres
-kubectl apply -k infra/minio
-kubectl apply -k infra/clickhouse
-kubectl apply -k infra/clickhouse-ui
-kubectl apply -k infra/redis
+kubectl apply -k k8s/infra/postgres
+kubectl apply -k k8s/infra/minio
+kubectl apply -k k8s/infra/clickhouse
+kubectl apply -k k8s/infra/clickhouse-ui
+kubectl apply -k k8s/infra/redis
 
 # Or all infra at once:
-kubectl apply -k infra
+kubectl apply -k k8s/infra
 ```
 
 Port-forward examples:
@@ -172,9 +178,9 @@ Suggested defaults:
 3. Add split manifests per deployment.
 4. Add `kustomization.yaml` per deployment and parent layer.
 5. Add Helm `values.yaml` only where a chart is chosen.
-6. Add install/uninstall commands to `infra/README.md`.
+6. Add install/uninstall commands to `k8s/infra/README.md`.
 7. Verify port-forward access for each service.
-8. Add first AIOps tool under `aiops/` that consumes one or more infra services.
+8. Add first AIOps tool under `k8s/aiops/` that consumes one or more infra services.
 
 ## Non-goals for now
 

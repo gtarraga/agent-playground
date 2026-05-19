@@ -1,4 +1,0 @@
-resources:
-  - namespace.yaml
-  - ingress.yaml
-  - dashboards.yaml

@@ -15,8 +15,8 @@ Prometheus metrics are not enabled yet. Logs first because current need is crash
 ```bash
 helm repo add grafana https://grafana.github.io/helm-charts
 helm repo update
-kubectl apply -k aiops/observability
-helm upgrade --install loki grafana/loki-stack -n observability -f aiops/observability/values.yaml
+kubectl apply -k k8s/aiops/observability
+helm upgrade --install loki grafana/loki-stack -n observability -f k8s/aiops/observability/values.yaml
 ```
 
 ## Access

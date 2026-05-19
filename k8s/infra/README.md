@@ -48,19 +48,19 @@ Not every deployment needs every file, but manifests should stay split by concer
 Apply one deployment:
 
 ```bash
-kubectl apply -k infra/postgres
+kubectl apply -k k8s/infra/postgres
 ```
 
 Apply all infra:
 
 ```bash
-kubectl apply -k infra
+kubectl apply -k k8s/infra
 ```
 
 Delete one deployment:
 
 ```bash
-kubectl delete -k infra/postgres
+kubectl delete -k k8s/infra/postgres
 ```
 
 When Helm chart is chosen:

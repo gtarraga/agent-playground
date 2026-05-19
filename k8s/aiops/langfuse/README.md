@@ -12,7 +12,7 @@ Deployed with official Langfuse Helm chart, configured to use existing infra dep
 ## Apply namespace
 
 ```bash
-kubectl apply -k aiops/langfuse
+kubectl apply -k k8s/aiops/langfuse
 ```
 
 ## Prepare external dependencies
@@ -36,7 +36,7 @@ kubectl -n minio run minio-mc-create-langfuse-bucket --rm -i --restart=Never --i
 ```bash
 helm repo add langfuse https://langfuse.github.io/langfuse-k8s
 helm repo update
-helm upgrade --install langfuse langfuse/langfuse -n langfuse -f aiops/langfuse/values.yaml
+helm upgrade --install langfuse langfuse/langfuse -n langfuse -f k8s/aiops/langfuse/values.yaml
 ```
 
 ## Access UI
@@ -51,5 +51,5 @@ Open: <http://localhost:3000>
 
 ```bash
 helm uninstall langfuse -n langfuse
-kubectl delete -k aiops/langfuse
+kubectl delete -k k8s/aiops/langfuse
 ```
