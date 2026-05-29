@@ -5,8 +5,12 @@
 
 # Python
 .venv/
+**/.venv/
 __pycache__/
 *.pyc
+
+# Local VCS metadata
+.jj/
 
 # Local build/test artifacts
 .DS_Store

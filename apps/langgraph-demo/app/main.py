@@ -30,11 +30,6 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "minimax-m2.5-free")
 
 
 app = FastAPI(title="LangGraph Langfuse Demo")
-langfuse = Langfuse(
-    public_key=LANGFUSE_PUBLIC_KEY or None,
-    secret_key=LANGFUSE_SECRET_KEY or None,
-    host=LANGFUSE_HOST,
-)
 
 
 class ChatRequest(BaseModel):
@@ -51,6 +46,9 @@ class ChatRequest(BaseModel):
     tags: str = "langgraph-demo"
     release: str | None = None
     version: str | None = None
+    langfuse_host: str | None = None
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -87,9 +85,10 @@ def parse_tags(tags: str) -> list[str]:
     return parsed or ["langgraph-demo"]
 
 
-def load_system_prompt(prompt_name: str, prompt_label: str) -> tuple[str, Any | None]:
+def load_system_prompt(prompt_name: str, prompt_label: str, public_key: str | None = None) -> tuple[str, Any | None]:
     try:
-        prompt = get_client().get_prompt(prompt_name, label=prompt_label)
+        client = get_client(public_key=public_key) if public_key else get_client()
+        prompt = client.get_prompt(prompt_name, label=prompt_label)
         return prompt.compile(), prompt
     except Exception as exc:
         print(f"[langgraph-demo] prompt fallback name={prompt_name} label={prompt_label} error={exc}")
@@ -146,6 +145,20 @@ def index():
 <body>
   <h1>LangGraph Demo</h1>
   <p>Send message through LangGraph. Prompt sourced from Langfuse. Trace sent to Langfuse.</p>
+
+  <label>Langfuse Host</label>
+  <input id="langfuse_host" placeholder="default from env, e.g. http://langfuse-web.langfuse.svc.cluster.local:3000" />
+
+  <div class="row">
+    <div>
+      <label>Langfuse Public Key</label>
+      <input id="langfuse_public_key" placeholder="default from env, e.g. pk-lf-..." />
+    </div>
+    <div>
+      <label>Langfuse Secret Key</label>
+      <input id="langfuse_secret_key" placeholder="default from env, e.g. sk-lf-..." />
+    </div>
+  </div>
 
   <label>Langfuse Environment</label>
   <input id="environment" value="default" placeholder="default, dev, staging" />
@@ -216,6 +229,16 @@ def index():
 <script>
 const button = document.getElementById('send');
 const output = document.getElementById('output');
+(async () => {
+  try {
+    const res = await fetch('/config');
+    if (!res.ok) return;
+    const cfg = await res.json();
+    if (cfg.langfuse_host) document.getElementById('langfuse_host').value = cfg.langfuse_host;
+    if (cfg.langfuse_public_key) document.getElementById('langfuse_public_key').value = cfg.langfuse_public_key;
+    if (cfg.langfuse_secret_key) document.getElementById('langfuse_secret_key').value = cfg.langfuse_secret_key;
+  } catch (_) {}
+})();
 button.onclick = async () => {
   button.disabled = true;
   output.textContent = 'Thinking...';
@@ -233,12 +256,18 @@ button.onclick = async () => {
   const promptLabel = document.getElementById('prompt_label').value.trim();
   const release = document.getElementById('release').value.trim();
   const version = document.getElementById('version').value.trim();
+  const langfuseHost = document.getElementById('langfuse_host').value.trim();
+  const langfusePublicKey = document.getElementById('langfuse_public_key').value.trim();
+  const langfuseSecretKey = document.getElementById('langfuse_secret_key').value.trim();
   if (baseUrl) body.base_url = baseUrl;
   if (model) body.model = model;
   if (promptName) body.prompt_name = promptName;
   if (promptLabel) body.prompt_label = promptLabel;
   if (release) body.release = release;
   if (version) body.version = version;
+  if (langfuseHost) body.langfuse_host = langfuseHost;
+  if (langfusePublicKey) body.langfuse_public_key = langfusePublicKey;
+  if (langfuseSecretKey) body.langfuse_secret_key = langfuseSecretKey;
   try {
     const res = await fetch('/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const text = await res.text();
@@ -264,6 +293,8 @@ def healthz():
 def config():
     return {
         "langfuse_host": LANGFUSE_HOST,
+        "langfuse_public_key": LANGFUSE_PUBLIC_KEY,
+        "langfuse_secret_key": LANGFUSE_SECRET_KEY,
         "prompt_name": LANGFUSE_PROMPT_NAME,
         "prompt_label": LANGFUSE_PROMPT_LABEL,
         "default_model": OPENAI_MODEL,
@@ -279,6 +310,9 @@ def chat(request: ChatRequest):
     model = request.model or OPENAI_MODEL
     base_url = request.base_url or OPENAI_BASE_URL
     api_key = request.api_key or OPENAI_API_KEY
+    langfuse_host = request.langfuse_host or LANGFUSE_HOST
+    langfuse_public_key = request.langfuse_public_key or LANGFUSE_PUBLIC_KEY
+    langfuse_secret_key = request.langfuse_secret_key or LANGFUSE_SECRET_KEY
     try:
         environment = normalize_environment(request.environment)
     except ValueError as exc:
@@ -288,16 +322,20 @@ def chat(request: ChatRequest):
     # Langfuse Python SDK keys clients by public key, not environment. Reset before each demo request
     # so requested environment takes effect. Fine for this demo; avoid in concurrent production apps.
     LangfuseResourceManager.reset()
-    Langfuse(
-        public_key=LANGFUSE_PUBLIC_KEY or None,
-        secret_key=LANGFUSE_SECRET_KEY or None,
-        host=LANGFUSE_HOST,
+    client = Langfuse(
+        public_key=langfuse_public_key or None,
+        secret_key=langfuse_secret_key or None,
+        base_url=langfuse_host,
         environment=environment,
         release=release,
     )
-    system_prompt, langfuse_prompt = load_system_prompt(prompt_name, prompt_label)
+    system_prompt, langfuse_prompt = load_system_prompt(
+        prompt_name,
+        prompt_label,
+        langfuse_public_key or None,
+    )
 
-    handler = CallbackHandler(public_key=LANGFUSE_PUBLIC_KEY or None)
+    handler = CallbackHandler(public_key=langfuse_public_key or None)
 
     result = graph.invoke(
         {
@@ -325,7 +363,7 @@ def chat(request: ChatRequest):
             },
         },
     )
-    get_client().flush()
+    client.flush()
 
     return ChatResponse(
         answer=result["answer"],

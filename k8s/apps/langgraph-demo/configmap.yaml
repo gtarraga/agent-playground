@@ -8,5 +8,5 @@ data:
   LANGFUSE_PROMPT_NAME: langgraph-demo-system
   LANGFUSE_PROMPT_LABEL: production
   DEFAULT_SYSTEM_PROMPT: You are a terse assistant for testing LangGraph and Langfuse tracing. Answer clearly.
-  OPENAI_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
-  OPENAI_MODEL: gemma-4-31b-it
+  OPENAI_BASE_URL: http://litellm.litellm.svc.cluster.local:4000/v1
+  OPENAI_MODEL: gemma

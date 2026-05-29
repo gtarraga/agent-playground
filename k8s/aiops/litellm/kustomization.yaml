@@ -5,3 +5,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - ingress-ui-login.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
