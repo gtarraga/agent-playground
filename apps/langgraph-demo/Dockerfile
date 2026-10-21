@@ -6,6 +6,8 @@ RUN apt-get update \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge '20250419~deb12u2' \
     && rm -rf /var/lib/apt/lists/*
 
+RUN python -m pip install --no-cache-dir --upgrade pip==26.2.2
+
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
